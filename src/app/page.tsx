@@ -410,8 +410,18 @@ export default function HomePage() {
       {/* Footer */}
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-6 text-xs text-slate-500 sm:flex-row sm:px-6">
-          <p>© {new Date().getFullYear()} PianoAI Studio · Dự án mã nguồn Magic_Piano</p>
-          <p>Hỗ trợ tốt nhất trên Chrome / Edge (Web MIDI) và trình duyệt di động hiện đại.</p>
+          <p>© {new Date().getFullYear()} PianoAI Studio · Dự án Magic_Piano</p>
+          <div className="flex flex-wrap items-center justify-center gap-4 font-medium">
+            <Link href="/terms" className="cursor-pointer hover:text-blue-600">
+              Điều khoản
+            </Link>
+            <Link href="/privacy" className="cursor-pointer hover:text-blue-600">
+              Bảo mật
+            </Link>
+            <Link href="/dmca" className="cursor-pointer hover:text-blue-600">
+              Bản quyền (DMCA)
+            </Link>
+          </div>
         </div>
       </footer>
     </div>
