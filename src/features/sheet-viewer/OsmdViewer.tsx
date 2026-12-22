@@ -12,7 +12,7 @@ interface OsmdViewerProps {
 
 /**
  * Read-only sheet music renderer using OpenSheetMusicDisplay (OSMD)
- * paired with an interactive SVG/HTML annotation overlay for dragging
+ * paired with an interactive SVG annotation overlay for dragging
  * chord symbols and pedal marks directly in sync with `PianoScore`.
  */
 export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
@@ -87,7 +87,6 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
     const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
     const ppq = score.ppq || 480;
     const rawTick = ratio * maxTick;
-    // Snap to nearest half-beat
     const snap = ppq / 2;
     return Math.round(rawTick / snap) * snap;
   };
@@ -158,24 +157,23 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-xl border border-zinc-800 bg-white text-zinc-900">
-      {/* Interactive SVG Annotation Overlay Strip (Chords + Pedal) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-1 text-[11px] text-zinc-600">
+    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setShowOverlay((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-medium transition ${
+            className={`inline-flex min-h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 font-semibold transition ${
               showOverlay
                 ? "border-blue-300 bg-blue-50 text-blue-700"
-                : "border-zinc-300 bg-white text-zinc-600"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
             }`}
           >
             <SlidersHorizontal className="h-3 w-3" />
-            Overlay Hợp âm / Pedal
+            Hợp âm / Pedal
           </button>
-          <span className="hidden text-zinc-400 md:inline">
-            Kéo thả nhãn hợp âm & thanh pedal để canh lại vị trí trên bài
+          <span className="hidden text-slate-400 md:inline">
+            Kéo thả trực tiếp nhãn hợp âm & thanh pedal
           </span>
         </div>
         {showOverlay && (
@@ -183,47 +181,45 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
             <button
               type="button"
               onClick={addChordAtEnd}
-              className="inline-flex items-center gap-0.5 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-zinc-700 hover:bg-zinc-100"
+              className="inline-flex min-h-[30px] cursor-pointer items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 font-medium text-slate-700 hover:bg-slate-100"
             >
-              <Plus className="h-3 w-3" /> Hợp âm
+              <Plus className="h-3 w-3 text-blue-600" /> Hợp âm
             </button>
             <button
               type="button"
               onClick={addPedal}
-              className="inline-flex items-center gap-0.5 rounded border border-zinc-300 bg-white px-1.5 py-0.5 text-zinc-700 hover:bg-zinc-100"
+              className="inline-flex min-h-[30px] cursor-pointer items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-2 font-medium text-slate-700 hover:bg-slate-100"
             >
-              <Plus className="h-3 w-3" /> Pedal
+              <Plus className="h-3 w-3 text-blue-600" /> Pedal
             </button>
           </div>
         )}
       </div>
 
       {showOverlay && (
-        <div className="border-b border-zinc-200 bg-zinc-50/70 px-3 py-1">
+        <div className="border-b border-slate-100 bg-slate-50/60 px-3 py-1.5">
           <svg
             ref={overlayRef}
-            className="h-12 w-full select-none overflow-visible"
+            className="h-12 w-full select-none overflow-visible touch-none"
             onPointerMove={handleOverlayPointerMove}
             onPointerUp={handleOverlayPointerUp}
             onPointerLeave={handleOverlayPointerUp}
           >
-            {/* Baseline */}
             <line
               x1="0"
               y1="22"
               x2="100%"
               y2="22"
-              stroke="#e4e4e7"
+              stroke="#e2e8f0"
               strokeWidth="1"
             />
-            <text x="0" y="13" fontSize="9" fill="#a1a1aa">
+            <text x="0" y="13" fontSize="9" fill="#64748b" fontWeight="600">
               Hợp âm
             </text>
-            <text x="0" y="42" fontSize="9" fill="#a1a1aa">
+            <text x="0" y="42" fontSize="9" fill="#64748b" fontWeight="600">
               Pedal
             </text>
 
-            {/* Draggable pedal marks */}
             {score.pedals.map((p, idx) => {
               const leftPct = (p.startTick / maxTick) * 100;
               const widthPct = Math.max(4, ((p.endTick - p.startTick) / maxTick) * 100);
@@ -241,9 +237,9 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
                     y="32"
                     width={`${widthPct}%`}
                     height="12"
-                    rx="3"
+                    rx="4"
                     fill="#dbeafe"
-                    stroke="#3b82f6"
+                    stroke="#2563eb"
                     strokeWidth="1"
                   />
                   <text
@@ -251,7 +247,7 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
                     y="41"
                     fontSize="8.5"
                     fill="#1d4ed8"
-                    fontWeight="600"
+                    fontWeight="700"
                   >
                     Ped
                   </text>
@@ -259,9 +255,8 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
               );
             })}
 
-            {/* Draggable chord symbols */}
             {score.chords.map((c, idx) => {
-              const leftPct = Math.min(95, (c.tick / maxTick) * 100);
+              const leftPct = Math.min(93, (c.tick / maxTick) * 100);
               return (
                 <g
                   key={`chord_${idx}_${c.symbol}`}
@@ -274,16 +269,16 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
                 >
                   <rect
                     x={`${leftPct}%`}
-                    y="4"
-                    width="34"
-                    height="18"
-                    rx="4"
-                    fill="#18181b"
+                    y="3"
+                    width="36"
+                    height="19"
+                    rx="5"
+                    fill="#0f172a"
                   />
                   <text
                     x={`${leftPct}%`}
                     y="16"
-                    dx="17"
+                    dx="18"
                     fontSize="10"
                     fill="#ffffff"
                     fontWeight="700"
@@ -296,18 +291,17 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
             })}
           </svg>
           {score.chords.length > 0 && (
-            <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-zinc-400">
+            <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-slate-400">
               <Trash2 className="h-2.5 w-2.5" />
-              Click đúp vào nhãn hợp âm để xóa
+              Click đúp nhãn hợp âm để xóa
             </div>
           )}
         </div>
       )}
 
-      {/* OSMD Read-only Sheet Canvas */}
       <div className="min-h-0 flex-1 overflow-auto">
         {loading && (
-          <div className="flex h-full items-center justify-center p-6 text-sm text-zinc-500">
+          <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
             Đang dựng bản sheet nhạc (OSMD)...
           </div>
         )}
@@ -318,7 +312,7 @@ export const OsmdViewer: React.FC<OsmdViewerProps> = ({ score }) => {
         )}
         <div
           ref={containerRef}
-          className={`min-h-[200px] w-full px-3 py-2 ${loading || error ? "hidden" : ""}`}
+          className={`min-h-[180px] w-full px-3 py-2 ${loading || error ? "hidden" : ""}`}
         />
       </div>
     </div>
