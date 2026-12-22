@@ -1,20 +1,24 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Cable,
   Columns2,
+  FileImage,
+  FileMusic,
+  Grid3x3,
   Hand,
   Music2,
   Pause,
   Play,
   Repeat,
   RotateCcw,
+  Sparkles,
   Timer,
   Volume2,
+  Wand2,
   Waves,
-  FileMusic,
 } from "lucide-react";
 import { formatTime } from "@/lib/musicMath";
 import { SAMPLE_SCORES } from "@/lib/sampleScores";
@@ -23,43 +27,66 @@ import { useWebMidi } from "@/hooks/useWebMidi";
 import { audioEngine } from "@/features/waterfall-player/audioEngine";
 import { WaterfallCanvas } from "@/features/waterfall-player/WaterfallCanvas";
 import { OsmdViewer } from "@/features/sheet-viewer/OsmdViewer";
+import { PianoRollEditor } from "@/features/piano-roll-editor/PianoRollEditor";
 import { ScoreImporter } from "@/features/importers/ScoreImporter";
+import { MediaUploadModal } from "@/features/importers/MediaUploadModal";
+import { recognizeChords } from "@/features/chord-recognition/chordRecognizer";
+import {
+  computePlayabilityMetrics,
+  simplifyPianoScore,
+  type SimplificationLevel,
+} from "@/features/simplifier/scoreSimplifier";
+import { suggestFingering } from "@/features/fingering/fingeringEngine";
 
-type ViewMode = "split" | "waterfall" | "sheet";
+type ViewMode = "split" | "waterfall" | "sheet" | "pianoroll";
 
 // Computer keyboard fallback mapping (C4 to C5)
 const KEYBOARD_MIDI_MAP: Record<string, number> = {
-  a: 60, // C4
-  w: 61, // C#4
-  s: 62, // D4
-  e: 63, // D#4
-  d: 64, // E4
-  f: 65, // F4
-  t: 66, // F#4
-  g: 67, // G4
-  y: 68, // G#4
-  h: 69, // A4
-  u: 70, // A#4
-  j: 71, // B4
-  k: 72, // C5
+  a: 60,
+  w: 61,
+  s: 62,
+  e: 63,
+  d: 64,
+  f: 65,
+  t: 66,
+  g: 67,
+  y: 68,
+  h: 69,
+  u: 70,
+  j: 71,
+  k: 72,
 };
 
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.25, 1.5];
 
 export const StudioWorkspace: React.FC = () => {
+  const originalScore = useStudioStore((s) => s.originalScore);
   const score = useStudioStore((s) => s.score);
   const duration = useStudioStore((s) => s.duration);
   const isPlaying = useStudioStore((s) => s.isPlaying);
+  const simplificationLevel = useStudioStore((s) => s.simplificationLevel);
+  const transposeToCAm = useStudioStore((s) => s.transposeToCAm);
+  const maxHandSpanSemitones = useStudioStore((s) => s.maxHandSpanSemitones);
   const settings = useStudioStore((s) => s.settings);
+
   const setScore = useStudioStore((s) => s.setScore);
+  const applyScoreEdit = useStudioStore((s) => s.applyScoreEdit);
+  const setViewScoreWithoutHistory = useStudioStore((s) => s.setViewScoreWithoutHistory);
+  const setSimplificationLevel = useStudioStore((s) => s.setSimplificationLevel);
+  const setTransposeToCAm = useStudioStore((s) => s.setTransposeToCAm);
+  const setMaxHandSpanSemitones = useStudioStore((s) => s.setMaxHandSpanSemitones);
   const setIsPlaying = useStudioStore((s) => s.setIsPlaying);
   const setCountInRemaining = useStudioStore((s) => s.setCountInRemaining);
   const updateSettings = useStudioStore((s) => s.updateSettings);
   const resetPlayback = useStudioStore((s) => s.resetPlayback);
 
   const [viewMode, setViewMode] = useState<ViewMode>("split");
+  const [mediaModalOpen, setMediaModalOpen] = useState(false);
+  const [comparingOriginal, setComparingOriginal] = useState(false);
   const timeDisplayRef = useRef<HTMLSpanElement | null>(null);
   const progressRef = useRef<HTMLInputElement | null>(null);
+
+  const playability = useMemo(() => computePlayabilityMetrics(score), [score]);
 
   const handleNoteOn = useCallback((midi: number, velocity = 90) => {
     playbackClock.pressedNotes.add(midi);
@@ -102,7 +129,6 @@ export const StudioWorkspace: React.FC = () => {
     playbackClock.pendingWaitNotes.clear();
     playbackClock.triggeredNoteIds.clear();
     playbackClock.lastMetronomeBeat = -1;
-    // Mark already-past notes as triggered so seeking forward doesn't burst all old notes
     for (const n of useStudioStore.getState().score.notes) {
       if (n.startTime < clamped - 0.05) {
         playbackClock.triggeredNoteIds.add(n.id);
@@ -110,7 +136,7 @@ export const StudioWorkspace: React.FC = () => {
     }
   }, []);
 
-  // Keyboard shortcuts (Space, ArrowLeft/Right) + computer piano key fallback
+  // Keyboard shortcuts (Space, Arrows) + computer piano key fallback
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -163,13 +189,52 @@ export const StudioWorkspace: React.FC = () => {
 
   const handleSampleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const found = SAMPLE_SCORES.find((s) => s.id === e.target.value);
-    if (found) setScore(found.create());
+    if (found) {
+      setComparingOriginal(false);
+      setScore(found.create());
+    }
+  };
+
+  const handleApplySimplification = (
+    level: SimplificationLevel,
+    nextTranspose = transposeToCAm,
+    nextSpan = maxHandSpanSemitones
+  ) => {
+    setSimplificationLevel(level);
+    setComparingOriginal(false);
+    const simplified = simplifyPianoScore(originalScore, {
+      level,
+      maxHandSpanSemitones: nextSpan,
+      transposeToCAm: nextTranspose,
+    });
+    const fingered = suggestFingering(simplified, { maxHandSpanSemitones: nextSpan });
+    setViewScoreWithoutHistory(fingered);
+  };
+
+  const handleToggleCompare = () => {
+    if (comparingOriginal) {
+      setComparingOriginal(false);
+      handleApplySimplification(simplificationLevel);
+    } else {
+      setComparingOriginal(true);
+      setViewScoreWithoutHistory(originalScore);
+    }
+  };
+
+  const handleAutoFinger = () => {
+    const next = suggestFingering(score, { maxHandSpanSemitones });
+    applyScoreEdit(next);
+  };
+
+  const handleDetectChords = () => {
+    const chords = recognizeChords(score, 1);
+    applyScoreEdit({ ...score, chords });
   };
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-zinc-950 text-zinc-100">
       {/* Top Studio Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 bg-zinc-900/80 px-4 py-2.5 backdrop-blur">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-900/80 px-4 py-2 backdrop-blur">
         <div className="flex items-center gap-3">
           <Link
             href="/"
@@ -180,10 +245,17 @@ export const StudioWorkspace: React.FC = () => {
           </Link>
           <span className="hidden text-zinc-600 sm:inline">|</span>
           <div className="hidden flex-col sm:flex">
-            <span className="text-xs font-medium text-zinc-200">{score.title}</span>
+            <span className="text-xs font-medium text-zinc-200">
+              {score.title}
+              {comparingOriginal && (
+                <span className="ml-2 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] text-amber-300">
+                  Bản gốc
+                </span>
+              )}
+            </span>
             <span className="text-[11px] text-zinc-400">
-              {score.composer || "Không rõ tác giả"} · {score.notes.length} nốt ·{" "}
-              {Math.round(score.tempoMap[0]?.bpm ?? 120)} BPM
+              {score.notes.length} nốt · {playability.nps} nốt/giây · Độ khó{" "}
+              {playability.difficultyScore}/100
             </span>
           </div>
         </div>
@@ -207,12 +279,22 @@ export const StudioWorkspace: React.FC = () => {
 
           <ScoreImporter onScoreLoaded={setScore} />
 
+          <button
+            type="button"
+            onClick={() => setMediaModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-zinc-700"
+            title="Khung tải Ảnh/PDF (OMR) & Audio (Basic Pitch Beta)"
+          >
+            <FileImage className="h-3.5 w-3.5 text-amber-400" />
+            PDF / Audio
+          </button>
+
           {/* View Mode Toggle */}
           <div className="flex items-center rounded-lg border border-zinc-700 bg-zinc-800 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setViewMode("split")}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
+              className={`rounded-md px-2 py-1 transition ${
                 viewMode === "split" ? "bg-blue-600 text-white" : "text-zinc-300 hover:text-white"
               }`}
               title="Chia đôi Waterfall & Sheet"
@@ -222,7 +304,7 @@ export const StudioWorkspace: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode("waterfall")}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
+              className={`rounded-md px-2 py-1 transition ${
                 viewMode === "waterfall"
                   ? "bg-blue-600 text-white"
                   : "text-zinc-300 hover:text-white"
@@ -234,12 +316,24 @@ export const StudioWorkspace: React.FC = () => {
             <button
               type="button"
               onClick={() => setViewMode("sheet")}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
+              className={`rounded-md px-2 py-1 transition ${
                 viewMode === "sheet" ? "bg-blue-600 text-white" : "text-zinc-300 hover:text-white"
               }`}
-              title="Chỉ xem Sheet (OSMD)"
+              title="Chỉ xem Sheet (OSMD + Overlay)"
             >
               <FileMusic className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("pianoroll")}
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 transition ${
+                viewMode === "pianoroll"
+                  ? "bg-blue-600 text-white"
+                  : "text-zinc-300 hover:text-white"
+              }`}
+              title="Trình sửa nốt kéo thả (Piano Roll)"
+            >
+              <Grid3x3 className="h-3.5 w-3.5" />
             </button>
           </div>
 
@@ -268,49 +362,150 @@ export const StudioWorkspace: React.FC = () => {
         </div>
       </header>
 
+      {/* Phase 2 Smart Tools Sub-bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-zinc-900/50 px-4 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-medium text-zinc-400">Đơn giản hóa:</span>
+          <div className="flex items-center rounded-lg border border-zinc-700 bg-zinc-800 p-0.5 text-[11px]">
+            {(
+              [
+                { id: "original", label: "Gốc" },
+                { id: "intermediate", label: "Trung bình" },
+                { id: "easy", label: "Dễ" },
+              ] as Array<{ id: SimplificationLevel; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleApplySimplification(opt.id)}
+                className={`rounded px-2 py-0.5 transition ${
+                  simplificationLevel === opt.id && !comparingOriginal
+                    ? "bg-blue-600 text-white"
+                    : "text-zinc-300 hover:text-white"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-1 text-[11px] text-zinc-300">
+            <input
+              type="checkbox"
+              checked={transposeToCAm}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setTransposeToCAm(next);
+                if (simplificationLevel === "easy") {
+                  handleApplySimplification("easy", next, maxHandSpanSemitones);
+                }
+              }}
+              className="accent-blue-500"
+            />
+            Dịch C/Am (khi Dễ)
+          </label>
+
+          <select
+            value={maxHandSpanSemitones}
+            onChange={(e) => {
+              const span = Number(e.target.value);
+              setMaxHandSpanSemitones(span);
+              if (simplificationLevel !== "original") {
+                handleApplySimplification(simplificationLevel, transposeToCAm, span);
+              }
+            }}
+            className="rounded border border-zinc-700 bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-200"
+            aria-label="Độ mở bàn tay"
+          >
+            <option value={10}>Tay nhỏ (quãng 7)</option>
+            <option value={12}>Tiêu chuẩn (quãng 8)</option>
+            <option value={14}>Tay rộng (quãng 9)</option>
+          </select>
+
+          {simplificationLevel !== "original" && (
+            <button
+              type="button"
+              onClick={handleToggleCompare}
+              className={`rounded border px-2 py-0.5 text-[11px] transition ${
+                comparingOriginal
+                  ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
+                  : "border-zinc-700 bg-zinc-800 text-zinc-300 hover:text-white"
+              }`}
+            >
+              {comparingOriginal ? "Về bản đơn giản" : "So sánh bản gốc"}
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleDetectChords}
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700"
+          >
+            <Sparkles className="h-3 w-3 text-purple-400" />
+            Nhận diện hợp âm
+          </button>
+          <button
+            type="button"
+            onClick={handleAutoFinger}
+            className="inline-flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-[11px] text-zinc-200 hover:bg-zinc-700"
+          >
+            <Wand2 className="h-3 w-3 text-emerald-400" />
+            Gợi ý ngón (Viterbi)
+          </button>
+        </div>
+      </div>
+
       {/* Main Studio Area */}
       <main className="flex min-h-0 flex-1 flex-col gap-2 p-2.5">
-        {viewMode !== "waterfall" && (
-          <section
-            className={`min-h-0 ${viewMode === "split" ? "flex-[0.42]" : "flex-1"}`}
-          >
-            <OsmdViewer score={score} />
+        {viewMode === "pianoroll" ? (
+          <section className="min-h-0 flex-1">
+            <PianoRollEditor />
           </section>
-        )}
+        ) : (
+          <>
+            {viewMode !== "waterfall" && (
+              <section
+                className={`min-h-0 ${viewMode === "split" ? "flex-[0.44]" : "flex-1"}`}
+              >
+                <OsmdViewer score={score} />
+              </section>
+            )}
 
-        {viewMode !== "sheet" && (
-          <section
-            className={`relative min-h-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 ${
-              viewMode === "split" ? "flex-[0.58]" : "flex-1"
-            }`}
-          >
-            <WaterfallCanvas
-              onVirtualNoteOn={handleNoteOn}
-              onVirtualNoteOff={handleNoteOff}
-              timeDisplayRef={timeDisplayRef}
-              progressRef={progressRef}
-            />
-            {/* Hand color legend */}
-            <div className="pointer-events-none absolute left-3 top-2.5 flex items-center gap-3 rounded-md bg-zinc-900/75 px-2.5 py-1 text-[11px] text-zinc-300 backdrop-blur">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-green-500" />
-                Tay trái (L)
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-blue-500" />
-                Tay phải (R)
-              </span>
-              <span className="hidden text-zinc-500 md:inline">
-                Phím máy tính: A–K (C4–C5) · Space: Phát/Dừng
-              </span>
-            </div>
-          </section>
+            {viewMode !== "sheet" && (
+              <section
+                className={`relative min-h-0 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 ${
+                  viewMode === "split" ? "flex-[0.56]" : "flex-1"
+                }`}
+              >
+                <WaterfallCanvas
+                  onVirtualNoteOn={handleNoteOn}
+                  onVirtualNoteOff={handleNoteOff}
+                  timeDisplayRef={timeDisplayRef}
+                  progressRef={progressRef}
+                />
+                <div className="pointer-events-none absolute left-3 top-2.5 flex items-center gap-3 rounded-md bg-zinc-900/75 px-2.5 py-1 text-[11px] text-zinc-300 backdrop-blur">
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-green-500" />
+                    Tay trái (L)
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="h-2.5 w-2.5 rounded-sm bg-blue-500" />
+                    Tay phải (R)
+                  </span>
+                  <span className="hidden text-zinc-500 md:inline">
+                    Phím máy tính: A–K (C4–C5) · Space: Phát/Dừng
+                  </span>
+                </div>
+              </section>
+            )}
+          </>
         )}
       </main>
 
       {/* Bottom Practice Control Dock */}
-      <footer className="border-t border-zinc-800 bg-zinc-900/90 px-4 py-2.5">
-        {/* Progress Scrubber */}
+      <footer className="border-t border-zinc-800 bg-zinc-900/90 px-4 py-2">
         <div className="mb-2 flex items-center gap-3">
           <span
             ref={timeDisplayRef}
@@ -333,7 +528,6 @@ export const StudioWorkspace: React.FC = () => {
           />
         </div>
 
-        {/* Practice Controls */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -360,7 +554,6 @@ export const StudioWorkspace: React.FC = () => {
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
 
-            {/* Speed selector */}
             <select
               value={settings.playbackRate}
               onChange={(e) =>
@@ -376,7 +569,6 @@ export const StudioWorkspace: React.FC = () => {
               ))}
             </select>
 
-            {/* Hand toggles */}
             <button
               type="button"
               onClick={() =>
@@ -406,7 +598,6 @@ export const StudioWorkspace: React.FC = () => {
               <Hand className="h-3.5 w-3.5" /> R
             </button>
 
-            {/* Wait mode */}
             <button
               type="button"
               onClick={() => updateSettings({ waitMode: !settings.waitMode })}
@@ -420,7 +611,6 @@ export const StudioWorkspace: React.FC = () => {
               Chờ phím
             </button>
 
-            {/* Metronome & Count-in */}
             <button
               type="button"
               onClick={() =>
@@ -454,14 +644,12 @@ export const StudioWorkspace: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* A-B Loop controls */}
             <button
               type="button"
               onClick={() =>
                 updateSettings({ loopStartTime: playbackClock.currentTime })
               }
               className="rounded-lg border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-700"
-              title="Đặt điểm A tại vị trí hiện tại"
             >
               A: {formatTime(settings.loopStartTime)}
             </button>
@@ -476,7 +664,6 @@ export const StudioWorkspace: React.FC = () => {
                 })
               }
               className="rounded-lg border border-zinc-700 bg-zinc-800 px-2 py-1 text-[11px] text-zinc-300 hover:bg-zinc-700"
-              title="Đặt điểm B tại vị trí hiện tại"
             >
               B: {formatTime(settings.loopEndTime)}
             </button>
@@ -490,12 +677,10 @@ export const StudioWorkspace: React.FC = () => {
                   ? "border-yellow-500/60 bg-yellow-500/15 text-yellow-300"
                   : "border-zinc-700 bg-zinc-800 text-zinc-300 hover:text-white"
               }`}
-              title="Bật/tắt lặp đoạn A–B"
             >
               <Repeat className="h-3.5 w-3.5" /> Lặp
             </button>
 
-            {/* Volume */}
             <div className="flex items-center gap-1.5 pl-1">
               <Volume2 className="h-3.5 w-3.5 text-zinc-400" />
               <input
@@ -515,6 +700,11 @@ export const StudioWorkspace: React.FC = () => {
           </div>
         </div>
       </footer>
+
+      <MediaUploadModal
+        open={mediaModalOpen}
+        onClose={() => setMediaModalOpen(false)}
+      />
     </div>
   );
 };
