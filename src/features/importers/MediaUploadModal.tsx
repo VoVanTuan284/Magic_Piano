@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { AlertTriangle, FileAudio, FileImage, X } from "lucide-react";
+import { AlertTriangle, FileAudio, FileImage, UploadCloud, X } from "lucide-react";
 import type { AIJobKind } from "@/types/music";
 import { aiJobService } from "@/services/aiJobService";
 
@@ -11,7 +11,7 @@ interface MediaUploadModalProps {
 }
 
 /**
- * Upload drawer/modal for Audio (Basic Pitch TF.js beta boundary) and
+ * Upload modal for Audio (Basic Pitch TF.js beta boundary) and
  * Image/PDF (OMR GPU server boundary) per PROJECT_SPEC.md Section 6.2.
  */
 export const MediaUploadModal: React.FC<MediaUploadModalProps> = ({
@@ -49,33 +49,43 @@ export const MediaUploadModal: React.FC<MediaUploadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-zinc-900 p-5 text-zinc-100 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
-          <h2 className="text-sm font-semibold text-white">
-            Nhập Ảnh/PDF (OMR) & Audio → Sheet (Beta)
-          </h2>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/45 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="media-upload-title"
+    >
+      <div className="safe-pb w-full max-w-lg rounded-t-3xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl sm:rounded-2xl sm:p-6">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+          <div>
+            <h2 id="media-upload-title" className="text-base font-bold text-slate-900">
+              Nhập Ảnh/PDF & Audio bằng AI
+            </h2>
+            <p className="text-xs text-slate-500">
+              Chuyển đổi tự động sang định dạng luyện tập PianoScore
+            </p>
+          </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-            aria-label="Đóng"
+            className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
+            aria-label="Đóng hộp thoại"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => {
               setKind("omr");
               setMessage(null);
             }}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
+            className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
               kind === "omr"
-                ? "border-blue-500 bg-blue-500/15 text-blue-300"
-                : "border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-800"
+                ? "border-blue-500 bg-blue-50 text-blue-700"
+                : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
             }`}
           >
             <FileImage className="h-4 w-4" />
@@ -87,34 +97,33 @@ export const MediaUploadModal: React.FC<MediaUploadModalProps> = ({
               setKind("amt");
               setMessage(null);
             }}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-medium transition ${
+            className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
               kind === "amt"
-                ? "border-emerald-500 bg-emerald-500/15 text-emerald-300"
-                : "border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-800"
+                ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
             }`}
           >
             <FileAudio className="h-4 w-4" />
-            Audio → Sheet (Beta)
+            Audio (Beta)
           </button>
         </div>
 
-        <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-200">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+        <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             {kind === "omr" ? (
               <p>
-                <strong>Giai đoạn 2 (Khung Upload):</strong> Chấp nhận{" "}
-                <code>.png, .jpg, .jpeg, .pdf</code> (≤ 10 MB). Engine nhận diện{" "}
-                <code>Audiveris / oemer</code> sẽ được kích hoạt ở{" "}
-                <strong>Giai đoạn 4 (GPU Server)</strong> qua Modal/RunPod Async API.
+                <strong>Khung Upload OMR (Giai đoạn 2):</strong> Hỗ trợ{" "}
+                <code className="rounded bg-amber-100 px-1">.png, .jpg, .jpeg, .pdf</code>{" "}
+                (≤ 10 MB). Engine nhận diện <strong>Audiveris / oemer</strong> sẽ kích
+                hoạt ở <strong>Giai đoạn 4 (GPU Server)</strong>.
               </p>
             ) : (
               <p>
-                <strong>Audio-to-Score (Beta / Desktop-only):</strong> Chấp nhận{" "}
-                <code>.mp3, .wav, .m4a</code> (≤ 15 MB, khuyến nghị{" "}
-                <strong>≤ 60 giây</strong>). Xử lý <code>Basic Pitch (TF.js)</code>{" "}
-                trên trình duyệt có thể nặng trên thiết bị di động/máy yếu; bản đầy đủ{" "}
-                (Demucs + ByteDance) sẽ chạy trên GPU Server ở Giai đoạn 4.
+                <strong>Audio-to-Score (Beta / Desktop-only):</strong> Hỗ trợ{" "}
+                <code className="rounded bg-amber-100 px-1">.mp3, .wav, .m4a</code>{" "}
+                (≤ 15 MB, khuyến nghị <strong>≤ 60 giây</strong>). Phiên bản đầy đủ sẽ
+                chạy trên GPU Server ở Giai đoạn 4.
               </p>
             )}
           </div>
@@ -132,22 +141,23 @@ export const MediaUploadModal: React.FC<MediaUploadModalProps> = ({
           type="button"
           disabled={submitting}
           onClick={() => inputRef.current?.click()}
-          className="mt-4 flex w-full flex-col items-center justify-center rounded-xl border border-dashed border-zinc-700 bg-zinc-800/40 px-4 py-8 text-xs text-zinc-300 transition hover:border-blue-500 hover:bg-zinc-800 disabled:opacity-50"
+          className="mt-4 flex min-h-[128px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-xs transition hover:border-blue-400 hover:bg-blue-50/40 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <span className="font-medium text-white">
+          <UploadCloud className="mb-2 h-8 w-8 text-blue-600" />
+          <span className="text-sm font-semibold text-slate-800">
             {submitting
-              ? "Đang gửi qua aiJobService..."
+              ? "Đang gửi yêu cầu..."
               : kind === "omr"
                 ? "Chọn ảnh hoặc PDF sheet nhạc (≤ 10 MB)"
                 : "Chọn file audio .mp3 / .wav / .m4a (≤ 15 MB)"}
           </span>
-          <span className="mt-1 text-zinc-500">
-            Mọi request đi qua lớp trừu tượng src/services/aiJobService.ts
+          <span className="mt-1 text-slate-500">
+            Xử lý qua lớp trừu tượng <code>aiJobService</code>
           </span>
         </button>
 
         {message && (
-          <div className="mt-3 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs text-zinc-200">
+          <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-700">
             {message}
           </div>
         )}
