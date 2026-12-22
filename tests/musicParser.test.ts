@@ -77,10 +77,7 @@ describe("musicParser", () => {
     lh.addNote({ midi: 48, time: 0, duration: 1.0, velocity: 0.7 });
 
     const bytes = midi.toArray();
-    const buffer = bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength
-    );
+    const buffer = new Uint8Array(bytes).buffer;
 
     const score = parseMidiToPianoScore(buffer, "Test Piece.mid");
     expect(score.title).toBe("Test Piece");
