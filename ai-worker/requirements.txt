@@ -1,0 +1,14 @@
+# Core API runtime
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+httpx>=0.27.0
+
+# Heavy AI / Audio / Music deps (install in GPU container image on Modal / RunPod)
+# opencv-python-headless>=4.10.0
+# music21>=9.1.0
+# librosa>=0.10.2
+# demucs>=4.0.1
+# piano-transcription-inference>=0.0.6
+# basic-pitch>=0.3.3
+# oemer>=0.1.5
