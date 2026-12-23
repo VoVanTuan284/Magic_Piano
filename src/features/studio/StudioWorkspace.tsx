@@ -962,6 +962,7 @@ export const StudioWorkspace: React.FC = () => {
       <MediaUploadModal
         open={mediaModalOpen}
         onClose={() => setMediaModalOpen(false)}
+        onScoreLoaded={setScore}
       />
     </div>
   );
